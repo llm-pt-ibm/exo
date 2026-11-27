@@ -396,6 +396,9 @@ def get_mlx_ring_hosts_by_node(
         return {}
 
     hosts_by_node: dict[NodeId, list[Host]] = {}
+    # One listening port per rank: several ranks may share a host (one node per GPU),
+    # and a shared SO_REUSEPORT port lets the kernel hand a neighbour's connection to the wrong rank.
+    base_port = min(ephemeral_port, 65535 - world_size)
 
     for rank, node_id in enumerate(selected_cycle):
         left_rank = (rank - 1) % world_size
@@ -405,7 +408,7 @@ def get_mlx_ring_hosts_by_node(
 
         for idx, other_node_id in enumerate(selected_cycle):
             if idx == rank:
-                hosts_for_node.append(Host(ip="0.0.0.0", port=ephemeral_port))
+                hosts_for_node.append(Host(ip="0.0.0.0", port=base_port + idx))
                 continue
 
             if idx not in {left_rank, right_rank}:
@@ -421,7 +424,7 @@ def get_mlx_ring_hosts_by_node(
                     "MLX ring backend requires connectivity between neighbouring nodes"
                 )
 
-            hosts_for_node.append(Host(ip=connection_ip, port=ephemeral_port))
+            hosts_for_node.append(Host(ip=connection_ip, port=base_port + idx))
 
         hosts_by_node[node_id] = hosts_for_node
 
